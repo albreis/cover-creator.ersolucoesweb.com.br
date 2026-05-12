@@ -72,6 +72,7 @@
         <!-- Add buttons -->
         <div class="add-bar">
           <button class="btn-add" @click="addTextLayer()">+ Texto</button>
+          <button class="btn-add" @click="addSquareLayer()">+ Quadrado</button>
           <button class="btn-add" @click="addBadgeLayer()">+ Badge</button>
           <button class="btn-add" @click="fileInputRef.click()">+ Imagem</button>
           <button class="btn-add" @click="addIconLayer()">+ Ícone FA</button>
@@ -81,6 +82,30 @@
 
         <!-- Selected layer props -->
         <div v-if="selected" class="layer-props">
+
+          <!-- Common transform controls (rotation / skew) -->
+          <div class="prop-group">
+            <label>Transformações
+              <div class="row2">
+                <label>Rotação (°)
+                  <input type="range" min="-180" max="180" v-model.number="selected.rotation" @input="draw" />
+                </label>
+                <label>Skew X (°)
+                  <input type="range" min="-80" max="80" v-model.number="selected.skewX" @input="draw" />
+                </label>
+              </div>
+              <div class="row2">
+                <label>Skew Y (°)
+                  <input type="range" min="-80" max="80" v-model.number="selected.skewY" @input="draw" />
+                </label>
+                <label>Reset
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn-add" style="flex:1" @click.prevent="(selected.rotation=0, selected.skewX=0, selected.skewY=0, draw())">Reset</button>
+                  </div>
+                </label>
+              </div>
+            </label>
+          </div>
 
           <!-- ── TEXT layer ── -->
           <template v-if="selected.type === 'text'">
@@ -136,12 +161,23 @@
               </label>
             </div>
             <div class="row2">
+              <label>Altura da linha
+                <input type="number" step="0.01" min="0.5" max="3" v-model.number="selected.lineHeight" placeholder="Auto" @input="draw" />
+              </label>
+              <label></label>
+            </div>
+            <div class="row2">
+              <label>Outra fonte Google
+                <div style="display:flex; gap:6px;">
+                  <input type="text" v-model="customFontName" placeholder="ex: Roboto+Slab ou Roboto Slab" />
+                  <button class="btn-add" @click.prevent="addCustomFont(customFontName)">Adicionar</button>
+                </div>
+              </label>
+              <label></label>
+            </div>
+            <div class="row2">
               <label>Peso
-                <select v-model="selected.weight" @change="draw">
-                  <option value="400">Regular</option>
-                  <option value="700">Bold</option>
-                  <option value="800">ExtraBold</option>
-                </select>
+                <input type="text" v-model="selected.weight" placeholder="400 | 700 | bold" @input="draw" />
               </label>
               <label>Opacidade (%)
                 <input type="number" v-model.number="selected.opacity" min="0" max="100" @input="draw" />
@@ -241,6 +277,49 @@
             <label v-if="selected.sepStyle === 'gradient'">
               Cor 2 (gradiente)
               <input type="color" v-model="selected.color2" @input="draw" />
+            </label>
+            <div class="hint">🖱 Arraste no canvas · <kbd>Shift</kbd> trava eixo</div>
+          </template>
+
+          <!-- ── SQUARE layer ── -->
+          <template v-else-if="selected.type === 'square'">
+            <div class="prop-group">
+              <label>Cor
+                <input type="color" v-model="selected.color" @input="draw" />
+              </label>
+            </div>
+            <div class="row2">
+              <label>Largura (px)
+                <input type="number" v-model.number="selected.w" min="1" max="4000" @input="(selected.lock?selected.h=selected.w:null, draw())" />
+              </label>
+              <label>Altura (px)
+                <input type="number" v-model.number="selected.h" min="1" max="4000" @input="(selected.lock?selected.w=selected.h:null, draw())" />
+              </label>
+            </div>
+            <div class="row2">
+              <label>Lock proporção
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <input type="checkbox" v-model="selected.lock" @change="draw" />
+                  <span style="color:#94a3b8; font-size:12px">Manter proporção</span>
+                </div>
+              </label>
+              <label>Border radius (px)
+                <input type="range" min="0" max="500" v-model.number="selected.borderRadius" @input="draw" />
+              </label>
+            </div>
+            <div class="prop-group">
+              <label>Ângulo (°)
+                <div class="range-row">
+                  <input type="range" min="-180" max="180" v-model.number="selected.rotation" @input="draw" />
+                  <span class="val">{{ selected.rotation }}°</span>
+                </div>
+              </label>
+            </div>
+            <label>Opacidade (%)
+              <div class="range-row">
+                <input type="range" min="0" max="100" v-model.number="selected.opacity" @input="draw" />
+                <span class="val">{{ selected.opacity }}%</span>
+              </div>
             </label>
             <div class="hint">🖱 Arraste no canvas · <kbd>Shift</kbd> trava eixo</div>
           </template>
@@ -390,11 +469,35 @@ const activeTab    = ref('layers')
 
 // ── Google Fonts ───────────────────────────────────────────────────
 const FONTS = [
-  'Anton','Bangers','Bebas Neue','Caveat','Inter',
+  'Anton','Bangers','Bebas Neue','Caveat','Inter','Roboto Condensed',
   'Lato','Montserrat','Nunito','Oswald','Pacifico',
   'Poppins','Raleway','Roboto','Ubuntu',
 ]
-const _loadedFonts = new Set(['Inter','Caveat'])
+const _loadedFonts = new Set(['Inter','Caveat','Roboto Condensed'])
+
+const customFontName = ref('')
+
+async function addCustomFont(name) {
+  const n = (name || '').trim()
+  if (!n) return
+  await ensureFont(n)
+  if (!FONTS.includes(n)) FONTS.push(n)
+  if (selected.value) {
+    selected.value.font = n
+    try {
+      const w = selected.value.weight || 400
+      const s = selected.value.size || 16
+      await Promise.race([
+        document.fonts.load(`${w} ${s}px "${n}"`),
+        document.fonts.load(`1em "${n}"`),
+        new Promise((res) => setTimeout(res, 800))
+      ])
+    } catch(_) {}
+  }
+  customFontName.value = ''
+  draw()
+  setTimeout(draw, 120)
+}
 
 // ── Font Awesome ───────────────────────────────────────────────────
 const FA_ICONS = [
@@ -484,7 +587,14 @@ async function ensureFA() {
       document.head.appendChild(link)
     })
   }
-  try { await document.fonts.ready } catch(_) {}
+  try {
+    // Wait for the specific font face to load (with a short timeout fallback).
+    await Promise.race([
+      document.fonts.load(`1em "${name}"`),
+      new Promise((res) => setTimeout(res, 1500))
+    ])
+    await document.fonts.ready
+  } catch(_) {}
   _faReady = true
 }
 
@@ -495,7 +605,8 @@ async function ensureFont(name) {
     const link = document.createElement('link')
     link.rel = 'stylesheet'
     link.dataset.font = name
-    link.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g,'+')}:wght@400;700;800&display=swap`
+    // Request all standard weights so users can choose any weight freely
+    link.href = `https://fonts.googleapis.com/css2?family=${name.replace(/ /g,'+')}:wght@100;200;300;400;500;600;700;800;900&display=swap`
     link.onload = resolve; link.onerror = resolve
     document.head.appendChild(link)
   })
@@ -504,8 +615,23 @@ async function ensureFont(name) {
 }
 
 async function onFontChange() {
-  if (selected.value) await ensureFont(selected.value.font)
+  if (!selected.value) return
+  const name = selected.value.font
+  await ensureFont(name)
+  try {
+    const w = selected.value.weight || 400
+    const s = selected.value.size || 16
+    // try to load specific weight+size face, fallback to generic load
+    await Promise.race([
+      document.fonts.load(`${w} ${s}px "${name}"`),
+      document.fonts.load(`1em "${name}"`),
+      new Promise((res) => setTimeout(res, 800))
+    ])
+  } catch(_) {}
   draw()
+  // extra redraws to cover delayed font application in some browsers
+  setTimeout(draw, 80)
+  setTimeout(draw, 250)
 }
 
 // ── Canvas settings ────────────────────────────────────────────────
@@ -539,6 +665,7 @@ function layerLabel(layer) {
   if (layer.type === 'image')     return layer.name || 'imagem'
   if (layer.type === 'icon')      return layer.name || 'ícone'
   if (layer.type === 'separator') return `Separador · ${SEP_STYLES.find(s=>s.id===layer.sepStyle)?.name ?? layer.sepStyle}`
+  if (layer.type === 'square')    return `Quadrado · ${((layer.w ?? layer.size) || 0)}×${((layer.h ?? layer.size) || 0)}px`
   return '?'
 }
 
@@ -564,6 +691,26 @@ function addSeparatorLayer() {
     thickness: 3,
     widthPct:  40,
     opacity:   100,
+    rotation:  0,
+    skewX:     0,
+    skewY:     0,
+  })
+  selectedId.value = id
+  draw()
+  return id
+}
+
+function addSquareLayer() {
+  const id = ++_idSeq
+  layers.value.push({
+    id, type: 'square', visible: true,
+    x: 120, y: 120,
+    w: 160, h: 160, lock: true,
+    color: '#ffffff',
+    borderRadius: 20,
+    rotation: 0, // degrees
+    skewX: 0, skewY: 0,
+    opacity: 100,
   })
   selectedId.value = id
   draw()
@@ -578,6 +725,8 @@ function addTextLayer(overrides = {}) {
     text:'Novo texto', style:'title',
     color:'#ffffff', bgColor:'#2563eb',
     font:'Inter', size:80, weight:'800', opacity:100,
+    rotation:0, skewX:0, skewY:0,
+    lineHeight: undefined,
     ...overrides,
   })
   selectedId.value = id
@@ -592,6 +741,7 @@ function addImageLayer(el, url, name, extra = {}) {
     el, url, name,
     x: W * 0.5, y: H * 0.05,
     scale:55, opacity:100,
+    rotation:0, skewX:0, skewY:0,
     ...extra,
   })
   selectedId.value = id
@@ -614,6 +764,7 @@ function addIconLayer(icon = FA_ICONS[0]) {
     color: '#ffffff',
     size: 120,
     opacity: 100,
+    rotation: 0, skewX:0, skewY:0,
   })
   selectedId.value = id
   draw()
@@ -812,6 +963,48 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath()
 }
 
+function _degToRad(d) { return (d || 0) * Math.PI / 180 }
+
+function _computeTransformedAABB(rect, cx, cy, rotationDeg, skewXDeg, skewYDeg) {
+  const rot = _degToRad(rotationDeg || 0)
+  const sx = Math.tan(_degToRad(skewXDeg || 0))
+  const sy = Math.tan(_degToRad(skewYDeg || 0))
+  const cos = Math.cos(rot), sin = Math.sin(rot)
+  const corners = [
+    { x: rect.x,       y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x,       y: rect.y + rect.h },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+  ]
+  let xs = [], ys = []
+  for (const p of corners) {
+    let rx = p.x - cx, ry = p.y - cy
+    // rotate
+    const rrx = cos * rx - sin * ry
+    const rry = sin * rx + cos * ry
+    // skew (apply after rotate)
+    const fx = rrx + sx * rry
+    const fy = sy * rrx + rry
+    const ax = fx + cx, ay = fy + cy
+    xs.push(ax); ys.push(ay)
+  }
+  const minX = Math.min(...xs), maxX = Math.max(...xs)
+  const minY = Math.min(...ys), maxY = Math.max(...ys)
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }
+}
+
+function _applyLayerTransform(ctx, layer, rect) {
+  const rotation = layer.rotation || 0
+  const skewX = layer.skewX || 0
+  const skewY = layer.skewY || 0
+  const cx = rect.x + rect.w / 2
+  const cy = rect.y + rect.h / 2
+  ctx.translate(cx, cy)
+  ctx.rotate(_degToRad(rotation))
+  ctx.transform(1, Math.tan(_degToRad(skewY)), Math.tan(_degToRad(skewX)), 1, 0, 0)
+  ctx.translate(-cx, -cy)
+}
+
 function drawSelection(ctx, b) {
   if (!b) return
   ctx.save()
@@ -849,12 +1042,14 @@ function drawTextLayer(ctx, layer, forExport) {
     const align = layer.textAlign ?? 'left'
     ctx.font = `${weight} ${size}px '${font}', sans-serif`
     const lines = text.split('\n')
-    const lh = size * 1.2
+    const lh = size * (layer.lineHeight ?? 1.2)
     const maxLineW = Math.max(...lines.map(l => ctx.measureText(l.toUpperCase()).width), 1)
     const tw = maxLineW + pad.x * 2
     const th = lines.length * lh + pad.y * 2
     b = { x, y, w: tw, h: th }
     _bounds[layer.id] = b
+    // apply transforms (rotation/skew) before drawing
+    _applyLayerTransform(ctx, layer, b)
     ctx.fillStyle = bgColor || '#2563eb'
     roundRect(ctx, x, y, tw, th, 6); ctx.fill()
     ctx.fillStyle = color; ctx.textBaseline = 'middle'
@@ -870,10 +1065,11 @@ function drawTextLayer(ctx, layer, forExport) {
 
   } else if (style === 'title') {
     ctx.font=`${weight} ${size}px '${font}', sans-serif`; ctx.textBaseline='top'
-    const lines=text.split('\n'), lh=size*1.15
+    const lines=text.split('\n'), lh=size*(layer.lineHeight ?? 1.15)
     const maxW=Math.max(...lines.map(l=>ctx.measureText(l).width), 1)
     b = { x, y, w:maxW, h:lines.length*lh }
     _bounds[layer.id] = b
+    _applyLayerTransform(ctx, layer, b)
     ctx.fillStyle=color
     lines.forEach((line,i)=>ctx.fillText(line,x,y+i*lh))
 
@@ -882,18 +1078,23 @@ function drawTextLayer(ctx, layer, forExport) {
     const tw=ctx.measureText(text).width
     b = { x:x-tw/2, y:y-size, w:tw, h:size*1.2 }
     _bounds[layer.id] = b
+    _applyLayerTransform(ctx, layer, b)
     ctx.fillStyle=color; ctx.fillText(text,x,y); ctx.textAlign='left'
 
   } else {
     ctx.font=`${weight} ${size}px '${font}', sans-serif`; ctx.textBaseline='top'
-    const maxW=W-x-20, lh=size*1.4
+    const maxW=W-x-20, lh=size*(layer.lineHeight ?? 1.4)
     b = { x, y, w:Math.min(ctx.measureText(text).width, maxW), h:lh*3 }
     _bounds[layer.id] = b
+    _applyLayerTransform(ctx, layer, b)
     ctx.fillStyle=color; wrapText(ctx,text,x,y,maxW,lh)
   }
 
   ctx.restore()
-  if (!forExport && selectedId.value === layer.id && b) drawSelection(ctx, b)
+  // compute transformed bounds (account rotation/skew)
+  const tb = _computeTransformedAABB(b, b.x + b.w/2, b.y + b.h/2, layer.rotation||0, layer.skewX||0, layer.skewY||0)
+  _bounds[layer.id] = tb
+  if (!forExport && selectedId.value === layer.id && tb) drawSelection(ctx, tb)
 }
 
 function drawSeparatorLayer(ctx, layer, forExport) {
@@ -907,6 +1108,8 @@ function drawSeparatorLayer(ctx, layer, forExport) {
   ctx.globalAlpha = opacity / 100
   ctx.lineWidth   = thickness
   ctx.lineCap     = 'round'
+  // apply transforms (rotation/skew) so separator follows layer transform
+  _applyLayerTransform(ctx, layer, b)
 
   if (sepStyle === 'gradient') {
     const g = ctx.createLinearGradient(x, y, x + len, y)
@@ -977,7 +1180,31 @@ function drawSeparatorLayer(ctx, layer, forExport) {
   }
 
   ctx.restore()
-  if (!forExport && selectedId.value === layer.id) drawSelection(ctx, b)
+  const tb = _computeTransformedAABB(b, b.x + b.w/2, b.y + b.h/2, layer.rotation||0, layer.skewX||0, layer.skewY||0)
+  _bounds[layer.id] = tb
+  if (!forExport && selectedId.value === layer.id) drawSelection(ctx, tb)
+}
+
+function drawSquareLayer(ctx, layer, forExport) {
+  const { x, y, color, borderRadius, rotation, opacity, skewX, skewY } = layer
+  const w = layer.w ?? layer.size ?? 100
+  const h = layer.h ?? layer.size ?? 100
+  // if layer previously used 'size', ensure w/h are set for persistence
+  if (layer.w === undefined && layer.size !== undefined) { layer.w = layer.size }
+  if (layer.h === undefined && layer.size !== undefined) { layer.h = layer.size }
+  const b0 = { x, y, w, h }
+  const tb = _computeTransformedAABB(b0, x + w/2, y + h/2, rotation||0, skewX||0, skewY||0)
+  _bounds[layer.id] = tb
+
+  ctx.save()
+  ctx.globalAlpha = (opacity ?? 100) / 100
+  _applyLayerTransform(ctx, layer, b0)
+  ctx.fillStyle = color || '#ffffff'
+  roundRect(ctx, x, y, w, h, borderRadius || 0)
+  ctx.fill()
+  ctx.restore()
+
+  if (!forExport && selectedId.value === layer.id) drawSelection(ctx, tb)
 }
 
 function drawIconLayer(ctx, layer, forExport) {
@@ -990,10 +1217,12 @@ function drawIconLayer(ctx, layer, forExport) {
   ctx.fillStyle = color
   const w = Math.max(ctx.measureText(unicode).width, size * 0.8)
   const b = { x, y, w, h: size * 1.2 }
-  _bounds[layer.id] = b
+  const tb = _computeTransformedAABB(b, b.x + b.w/2, b.y + b.h/2, layer.rotation||0, layer.skewX||0, layer.skewY||0)
+  _bounds[layer.id] = tb
+  _applyLayerTransform(ctx, layer, b)
   ctx.fillText(unicode, x, y)
   ctx.restore()
-  if (!forExport && selectedId.value === layer.id) drawSelection(ctx, b)
+  if (!forExport && selectedId.value === layer.id) drawSelection(ctx, tb)
 }
 
 function draw(forExport = false) {
@@ -1020,15 +1249,19 @@ function draw(forExport = false) {
     if (layer.type === 'image') {
       if (!layer.el?.naturalWidth || !layer.el?.naturalHeight) continue
       const { x,y,w,h } = imgRect(layer)
-      const ib = { x,y,w,h }
+      const ib0 = { x,y,w,h }
+      const ib = _computeTransformedAABB(ib0, x + w/2, y + h/2, layer.rotation||0, layer.skewX||0, layer.skewY||0)
       _bounds[layer.id] = ib
       ctx.save()
-      ctx.globalAlpha = layer.opacity / 100
+      ctx.globalAlpha = (layer.opacity ?? 100) / 100
+      _applyLayerTransform(ctx, layer, ib0)
       try { ctx.drawImage(layer.el, x, y, w, h) } catch(_) {}
       ctx.restore()
       if (!forExport && selectedId.value===layer.id) drawSelection(ctx, ib)
     } else if (layer.type === 'separator') {
       drawSeparatorLayer(ctx, layer, forExport)
+    } else if (layer.type === 'square') {
+      drawSquareLayer(ctx, layer, forExport)
     } else if (layer.type === 'icon') {
       drawIconLayer(ctx, layer, forExport)
     } else {
@@ -1087,6 +1320,15 @@ async function applyState(state) {
   _idSeq=state.idSeq??0
   const restored=await Promise.all((state.layers||[]).map(l=>l.type==='image'?loadImgLayer(l):Promise.resolve(l)))
   layers.value=restored.filter(Boolean)
+  // Ensure any fonts referenced by restored text layers are loaded before drawing
+  try {
+    const fontsToLoad = Array.from(new Set(layers.value.filter(l => l.type === 'text' && l.font).map(l => l.font)))
+    if (fontsToLoad.length) {
+      await Promise.all(fontsToLoad.map(f => ensureFont(f).catch(() => {})))
+      // give browsers a short moment to apply the loaded fonts
+      await new Promise(r => setTimeout(r, 120))
+    }
+  } catch (_) {}
   selectedId.value = null
   _isRestoring=false
   draw()
@@ -1302,7 +1544,7 @@ watch([split,leftBg,rightBg,showGlow,gridEnabled,snapEnabled,gridSize,gridColor,
 watch(layers,()=>saveToStorage(),{deep:true})
 
 onMounted(async () => {
-  await ensureFont('Inter'); await ensureFont('Caveat')
+  await ensureFont('Inter'); await ensureFont('Caveat'); await ensureFont('Roboto Condensed')
   await ensureFA()
   loadPresetsIndex()
   const restored = await restoreFromStorage()
